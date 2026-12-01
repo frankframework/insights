@@ -155,7 +155,7 @@ describe('ReleaseCatalogusComponent', () => {
       const compiled = fixture.nativeElement;
 
       expect(compiled.textContent).toContain('Extended support');
-      expect(compiled.textContent).toContain('Branch receives extended active development and bug fixes');
+      expect(compiled.textContent).toContain('Branch receives bug fixes and security updates');
     });
 
     it('should toggle modal visibility', () => {
