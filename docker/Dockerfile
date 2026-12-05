@@ -28,7 +28,7 @@ ENTRYPOINT ["/scripts/entrypoint.sh"]
 CMD ["java","-jar","/app/insights-webapp.jar"]
 
 
-FROM aquasec/trivy:0.76.2 AS trivy-downloader
+FROM aquasec/trivy:0.77.0 AS trivy-downloader
 
 FROM base AS data-import
 
