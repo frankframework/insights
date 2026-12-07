@@ -25,6 +25,7 @@ import { AuthService } from '../../services/auth.service';
 import { GraphStateService } from '../../services/graph-state.service';
 import { PillButtonComponent } from '../../components/pill-button/pill-button.component';
 import { LtsBadgeComponent } from '../../components/lts-badge/lts-badge.component';
+import { TooltipService } from '../../components/tooltip/tooltip.service';
 import {
   isVersionInRanges,
   mergeVersionRanges,
@@ -33,12 +34,20 @@ import {
   VersionRange,
 } from '../../pipes/release-range';
 
+export type LifecyclePhaseType = 'active' | 'extended' | 'security' | 'historical';
+
 export interface LifecyclePhase {
-  type: 'supported';
+  type: LifecyclePhaseType;
   startX: number;
   endX: number;
   color: string;
   stroke: string;
+}
+
+export interface QuarterHighlight {
+  label: string;
+  startX: number;
+  endX: number;
 }
 
 export interface BranchLifecycle {
@@ -76,6 +85,17 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
   private static readonly SCROLL_MARGIN_LEFT: number = 0.2;
   private static readonly LATEST_RELEASE_OFFSET: number = 0.35;
 
+  private static readonly LIFECYCLE_PHASE_TOOLTIPS: Record<LifecyclePhaseType, { title: string; description: string }> =
+    {
+      active: { title: 'Active support window', description: 'Features, bug fixes and security updates' },
+      extended: { title: 'Extended support window', description: 'Bug fixes and security updates' },
+      security: { title: 'Security support window', description: 'Bug fixes and security updates' },
+      historical: {
+        title: 'Historical support window',
+        description: 'Shows when the branch was supported in the past',
+      },
+    };
+
   public readonly svgElement = viewChild<ElementRef<SVGSVGElement>>('svgElement');
 
   public readonly releaseNodes = signal<ReleaseNode[]>([]);
@@ -111,6 +131,10 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
   public readonly currentRange: Signal<string> = computed(() => serializeVersionRanges(this.releaseRanges()));
 
   public readonly isDefaultRange: Signal<boolean> = computed(() => this.currentRange() === this.defaultRange());
+
+  public readonly currentQuarter: Signal<QuarterHighlight | null> = computed(() =>
+    this.findCurrentQuarter(this.quarterMarkers(), new Date()),
+  );
 
   public readonly visibleReleaseNodes: Signal<ReleaseNode[]> = computed(() => {
     const releaseNodes = this.releaseNodes();
@@ -156,6 +180,7 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private graphStateService = inject(GraphStateService);
+  private tooltipService = inject(TooltipService);
   private destroyRef = inject(DestroyRef);
 
   private static isNightlyNode(node: ReleaseNode): boolean {
@@ -213,6 +238,7 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
     this.routerSubscription?.unsubscribe();
     this.removeNonPassiveEventListeners();
     this.svgReadyObserver?.disconnect();
+    this.tooltipService.hide();
   }
 
   public toggleNightlies(): void {
@@ -239,6 +265,7 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
     this.isDragging = true;
     this.lastPositionX = event.clientX;
     this.requireSvg().style.cursor = 'grabbing';
+    this.tooltipService.hide();
   }
 
   public onMouseUp(): void {
@@ -253,6 +280,17 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
     this.lastPositionX = event.clientX;
     this.translateX.set(this.clampTranslateX(this.translateX() + deltaX));
     this.updateStickyBranchLabels();
+  }
+
+  public showLifecyclePhaseTooltip(event: MouseEvent, phase: LifecyclePhase): void {
+    if (this.isDragging) return;
+
+    const { title, description } = ReleaseGraphComponent.LIFECYCLE_PHASE_TOOLTIPS[phase.type];
+    this.tooltipService.showAtPoint(event.clientX, event.clientY, title, [{ value: description }]);
+  }
+
+  public hideLifecyclePhaseTooltip(): void {
+    this.tooltipService.hide();
   }
 
   public onTouchStart(event: TouchEvent): void {
@@ -633,6 +671,16 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
     };
   }
 
+  private findCurrentQuarter(markers: QuarterMarker[], now: Date): QuarterHighlight | null {
+    const year = now.getFullYear();
+    const quarter = Math.floor(now.getMonth() / 3) + 1;
+    const marker = markers.find((m) => m.year === year && m.quarter === quarter);
+    if (!marker) return null;
+
+    const nextQuarterStart = new Date(year, quarter * 3, 1);
+    return { label: `Q${quarter} ${year}`, startX: marker.x, endX: this.calculateXFromDate(nextQuarterStart) };
+  }
+
   private calculateXFromDate(date: Date): number {
     if (!this.nodeService.timelineScale) return 0;
     const daysSinceStart =
@@ -945,7 +993,7 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
 
     const phases: LifecyclePhase[] = [
       {
-        type: 'supported',
+        type: isOutdated ? 'historical' : 'active',
         startX: offsetStartX,
         endX: greenPhaseEndX,
         color: isOutdated ? OUTDATED_FILL_COLOR : 'rgba(144, 238, 144, 0.20)',
@@ -956,7 +1004,7 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
     let previousPhaseEndX = greenPhaseEndX;
     for (const extendedPhaseEndX of extendedPhaseEndsX) {
       phases.push({
-        type: 'supported',
+        type: isOutdated ? 'historical' : 'extended',
         startX: previousPhaseEndX,
         endX: extendedPhaseEndX,
         color: isOutdated ? OUTDATED_FILL_COLOR : 'rgba(59, 130, 246, 0.15)',
@@ -966,7 +1014,7 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     phases.push({
-      type: 'supported',
+      type: isOutdated ? 'historical' : 'security',
       startX: previousPhaseEndX,
       endX: supportEndX,
       color: isOutdated ? OUTDATED_FILL_COLOR : 'rgba(251, 146, 60, 0.15)',

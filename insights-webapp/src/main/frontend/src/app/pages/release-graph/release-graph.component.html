@@ -38,7 +38,19 @@
       (touchcancel)="onTouchEnd()"
     >
       <g [attr.transform]="'translate(' + translateX() + ',' + translateY() + ') scale(' + scale() + ')'">
+        @if (currentQuarter(); as currentQuarter) {
+          <rect
+            class="current-quarter-band pointer-events-none fill-gray-500/7"
+            data-cy="current-quarter-band"
+            [attr.x]="currentQuarter.startX"
+            [attr.y]="svgLineTopY()"
+            [attr.width]="currentQuarter.endX - currentQuarter.startX"
+            [attr.height]="svgLineBottomY() - svgLineTopY()"
+          />
+        }
+
         @for (quarter of quarterMarkers(); track quarter.label) {
+          @let isCurrentQuarter = quarter.label === currentQuarter()?.label;
           <g class="quarter-marker pointer-events-none">
             <line
               class="stroke-gray-300 opacity-60 [stroke-dasharray:5_5] [stroke-width:1.5]"
@@ -47,8 +59,23 @@
               [attr.x2]="quarter.x"
               [attr.y2]="svgLineBottomY()"
             />
+            @if (isCurrentQuarter) {
+              <rect
+                class="fill-gray-800"
+                rx="12"
+                width="84"
+                height="24"
+                [attr.x]="quarter.labelX - 42"
+                [attr.y]="svgLabelY() - 5"
+              />
+            }
             <text
-              class="quarter-label fill-gray-500 text-sm font-semibold opacity-80 [dominant-baseline:hanging] [text-anchor:middle]"
+              class="quarter-label text-sm font-semibold [dominant-baseline:hanging] [text-anchor:middle]"
+              [class.current-quarter-label]="isCurrentQuarter"
+              [class.fill-white]="isCurrentQuarter"
+              [class.fill-gray-500]="!isCurrentQuarter"
+              [class.opacity-80]="!isCurrentQuarter"
+              [attr.data-cy]="isCurrentQuarter ? 'current-quarter-label' : null"
               [attr.y]="svgLabelY()"
               [attr.x]="quarter.labelX"
             >
@@ -59,31 +86,36 @@
 
         <g class="pointer-events-none">
           <line
-            class="stroke-gray-400 opacity-40 [stroke-width:1]"
+            class="current-time-line stroke-red-400 opacity-80 [stroke-width:1.5]"
+            data-cy="current-time-line"
             [attr.x1]="currentTimeX()"
             [attr.y1]="svgLineTopY() + 8"
             [attr.x2]="currentTimeX()"
             [attr.y2]="svgLineBottomY()"
           />
           <path
-            class="fill-gray-400 stroke-gray-400 opacity-50 [stroke-width:2px]"
+            class="fill-red-400 stroke-red-400 opacity-80 [stroke-width:2px]"
             d="M -8 0 L 0 8 L 8 0 Z"
             [attr.transform]="'translate(' + currentTimeX() + ', ' + svgLineTopY() + ')'"
           />
         </g>
 
         @for (lifecycle of branchLifecycles(); track lifecycle.branchLabel + '-' + lifecycle.y) {
-          <g class="pointer-events-none">
+          <g>
             @for (phase of lifecycle.phases; track phase.startX) {
               <rect
-                class="pointer-events-none transition-opacity duration-200 [stroke-width:1]"
+                class="transition-opacity duration-200 [stroke-width:1]"
                 [attr.data-phase]="phase.type"
+                [attr.data-cy]="'lifecycle-phase-' + phase.type"
                 [attr.x]="phase.startX"
                 [attr.y]="lifecycle.y - 45"
                 [attr.width]="phase.endX - phase.startX"
                 [attr.height]="70"
                 [attr.fill]="phase.color"
                 [attr.stroke]="phase.stroke"
+                (mouseenter)="showLifecyclePhaseTooltip($event, phase)"
+                (mousemove)="showLifecyclePhaseTooltip($event, phase)"
+                (mouseleave)="hideLifecyclePhaseTooltip()"
               />
             }
           </g>
