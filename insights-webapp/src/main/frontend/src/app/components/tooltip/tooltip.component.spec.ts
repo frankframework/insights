@@ -80,6 +80,25 @@ describe('TooltipService', () => {
     expect(service.tooltip()?.details).toEqual([]);
   });
 
+  it('should place the tooltip above the pointer on showAtPoint()', () => {
+    service.showAtPoint(400, 300, 'Test Title', [{ value: 'Detail' }]);
+
+    expect(service.tooltip()).toEqual({
+      title: 'Test Title',
+      details: [{ value: 'Detail' }],
+      top: '284px',
+      left: '400px',
+      placement: 'above',
+    });
+  });
+
+  it('should place the tooltip below the pointer on showAtPoint() when there is no room above', () => {
+    service.showAtPoint(400, 50, 'Test Title');
+
+    expect(service.tooltip()?.placement).toBe('below');
+    expect(service.tooltip()?.top).toBe('66px');
+  });
+
   it('should expose null on hide()', () => {
     service.show(document.createElement('div'), 'Test Title');
 

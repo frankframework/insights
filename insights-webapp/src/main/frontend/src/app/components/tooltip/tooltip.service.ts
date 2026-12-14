@@ -17,6 +17,8 @@ export interface TooltipData {
   providedIn: 'root',
 })
 export class TooltipService {
+  private static readonly POINTER_GAP_PX: number = 16;
+
   public readonly tooltip: Signal<TooltipData | null>;
 
   private readonly tooltipState: WritableSignal<TooltipData | null> = signal<TooltipData | null>(null);
@@ -25,8 +27,14 @@ export class TooltipService {
     this.tooltip = this.tooltipState.asReadonly();
   }
 
-  public show(hostElement: HTMLElement, title: string, details: TooltipDetail[] = []): void {
-    const position = this.calculatePosition(hostElement);
+  public show(hostElement: Element, title: string, details: TooltipDetail[] = []): void {
+    const position = this.calculatePosition(hostElement.getBoundingClientRect());
+    this.tooltipState.set({ title, details, ...position });
+  }
+
+  public showAtPoint(clientX: number, clientY: number, title: string, details: TooltipDetail[] = []): void {
+    const pointRect = { top: clientY, bottom: clientY, left: clientX, width: 0 };
+    const position = this.calculatePosition(pointRect, TooltipService.POINTER_GAP_PX);
     this.tooltipState.set({ title, details, ...position });
   }
 
@@ -34,9 +42,10 @@ export class TooltipService {
     this.tooltipState.set(null);
   }
 
-  private calculatePosition(host: HTMLElement): { top: string; left: string; placement: 'above' | 'below' } {
-    const hostRect = host.getBoundingClientRect();
-    const gap = 8;
+  private calculatePosition(
+    hostRect: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'width'>,
+    gap = 8,
+  ): { top: string; left: string; placement: 'above' | 'below' } {
     const estimatedTooltipHeight = 120;
     const tooltipWidth = Math.min(300, window.innerWidth / 2);
 

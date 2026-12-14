@@ -9,8 +9,21 @@ import { ElementRef } from '@angular/core';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { parseVersionRanges, VersionRange } from '../../pipes/release-range';
+import { TooltipService } from '../../components/tooltip/tooltip.service';
 
 const rangesOf = (specification: string): VersionRange[] => parseVersionRanges(specification).ranges;
+
+const phaseOfType = (type: LifecyclePhase['type']): LifecyclePhase => ({
+  type,
+  startX: 0,
+  endX: 100,
+  color: '',
+  stroke: '',
+});
+
+const hoverPhase = (component: ReleaseGraphComponent, type: LifecyclePhase['type']): void => {
+  component.showLifecyclePhaseTooltip(new MouseEvent('mouseenter', { clientX: 400, clientY: 300 }), phaseOfType(type));
+};
 
 describe('ReleaseGraphComponent', () => {
   let component: ReleaseGraphComponent;
@@ -206,6 +219,80 @@ describe('ReleaseGraphComponent', () => {
       const tree = mockRouter.navigateByUrl.calls.mostRecent().args[0] as UrlTree;
 
       expect(urlSerializer.serialize(tree)).toBe('/graph/unknown-id');
+    });
+  });
+
+  describe('Lifecycle phase tooltip', () => {
+    let tooltipService: TooltipService;
+
+    beforeEach(() => {
+      tooltipService = TestBed.inject(TooltipService);
+    });
+
+    it('should show the active support window explanation', () => {
+      hoverPhase(component, 'active');
+
+      expect(tooltipService.tooltip()?.title).toBe('Active support window');
+      expect(tooltipService.tooltip()?.details).toEqual([{ value: 'Features, bug fixes and security updates' }]);
+    });
+
+    it('should show the security support window explanation', () => {
+      hoverPhase(component, 'security');
+
+      expect(tooltipService.tooltip()?.title).toBe('Security support window');
+      expect(tooltipService.tooltip()?.details).toEqual([{ value: 'Bug fixes and security updates' }]);
+    });
+
+    it('should show the extended support window explanation', () => {
+      hoverPhase(component, 'extended');
+
+      expect(tooltipService.tooltip()?.title).toBe('Extended support window');
+    });
+
+    it('should show the historical support window explanation', () => {
+      hoverPhase(component, 'historical');
+
+      expect(tooltipService.tooltip()?.title).toBe('Historical support window');
+    });
+
+    it('should position the tooltip at the pointer', () => {
+      hoverPhase(component, 'active');
+
+      expect(tooltipService.tooltip()?.left).toBe('400px');
+    });
+
+    it('should hide the tooltip on mouseleave', () => {
+      hoverPhase(component, 'active');
+
+      component.hideLifecyclePhaseTooltip();
+
+      expect(tooltipService.tooltip()).toBeNull();
+    });
+
+    it('should not show the tooltip while dragging', () => {
+      component.isDragging = true;
+
+      hoverPhase(component, 'active');
+
+      expect(tooltipService.tooltip()).toBeNull();
+    });
+
+    it('should hide the tooltip when dragging starts', () => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      (component as any).svgElement = (): ElementRef<SVGSVGElement> => new ElementRef(svg);
+      hoverPhase(component, 'active');
+
+      component.onMouseDown(new MouseEvent('mousedown', { clientX: 10 }));
+
+      expect(tooltipService.tooltip()).toBeNull();
+    });
+
+    it('should hide the tooltip on destroy', () => {
+      hoverPhase(component, 'active');
+
+      component.ngOnDestroy();
+
+      expect(tooltipService.tooltip()).toBeNull();
     });
   });
 
@@ -431,6 +518,60 @@ describe('ReleaseGraphComponent', () => {
       fixture.detectChanges();
 
       expect(component.quarterMarkers()).toEqual([]);
+    });
+
+    describe('current quarter highlight', () => {
+      beforeEach(() => {
+        jasmine.clock().install();
+      });
+
+      afterEach(() => {
+        jasmine.clock().uninstall();
+      });
+
+      it('should highlight the quarter that contains today', () => {
+        jasmine.clock().mockDate(new Date(2024, 4, 15));
+        component.quarterMarkers.set(mockTimelineScale.quarters);
+
+        const currentQuarter = component.currentQuarter();
+
+        expect(currentQuarter?.label).toBe('Q2 2024');
+        expect(currentQuarter?.startX).toBe(200);
+        expect(currentQuarter!.endX).toBeGreaterThan(currentQuarter!.startX);
+      });
+
+      it('should move the highlight along when a new quarter starts', () => {
+        jasmine.clock().mockDate(new Date(2024, 2, 31));
+        component.quarterMarkers.set(mockTimelineScale.quarters);
+
+        expect(component.currentQuarter()?.label).toBe('Q1 2024');
+
+        jasmine.clock().mockDate(new Date(2024, 3, 1));
+        component.quarterMarkers.set([...mockTimelineScale.quarters]);
+
+        expect(component.currentQuarter()?.label).toBe('Q2 2024');
+      });
+
+      it('should not highlight a quarter when today is outside the timeline', () => {
+        jasmine.clock().mockDate(new Date(2030, 0, 1));
+        component.quarterMarkers.set(mockTimelineScale.quarters);
+
+        expect(component.currentQuarter()).toBeNull();
+      });
+
+      it('should render the band and the highlighted label for the current quarter', () => {
+        jasmine.clock().mockDate(new Date(2024, 4, 15));
+        spyOn<any>(component, 'extendQuarterMarkersToLifecycleEnd').and.returnValue(mockTimelineScale.quarters);
+        fixture.detectChanges();
+        fixture.detectChanges();
+
+        const element: HTMLElement = fixture.nativeElement;
+        const highlightedLabels = element.querySelectorAll('[data-cy="current-quarter-label"]');
+
+        expect(element.querySelector('[data-cy="current-quarter-band"]')).not.toBeNull();
+        expect(highlightedLabels.length).toBe(1);
+        expect(highlightedLabels[0].textContent?.trim()).toBe('Q2 2024');
+      });
     });
   });
 
@@ -909,7 +1050,7 @@ describe('ReleaseGraphComponent', () => {
         {
           branchLabel: '7.7',
           y: 100,
-          phases: [{ type: 'supported', startX: 0, endX, color: '', stroke: '' }],
+          phases: [{ type: 'active', startX: 0, endX, color: '', stroke: '' }],
         },
       ]);
     }
@@ -1159,6 +1300,18 @@ describe('ReleaseGraphComponent', () => {
         expect(phases[1].color).toContain('59, 130, 246');
         expect(phases[2].color).toContain('59, 130, 246');
         expect(phases[3].color).toContain('251, 146, 60');
+      });
+
+      it('should label phases by support window type', () => {
+        const phases = createLifecyclePhases(0, 250, [500], 1000, false);
+
+        expect(phases.map((phase: LifecyclePhase) => phase.type)).toEqual(['active', 'extended', 'security']);
+      });
+
+      it('should label all phases as historical when outdated', () => {
+        const phases = createLifecyclePhases(0, 250, [500], 1000, true);
+
+        expect(phases.map((phase: LifecyclePhase) => phase.type)).toEqual(['historical', 'historical', 'historical']);
       });
 
       it('should use outdated colors when isOutdated is true', () => {
