@@ -233,20 +233,23 @@ describe('ReleaseGraphComponent', () => {
       hoverPhase(component, 'active');
 
       expect(tooltipService.tooltip()?.title).toBe('Active support window');
-      expect(tooltipService.tooltip()?.details).toEqual([{ value: 'Features, bug fixes and security updates' }]);
+      expect(tooltipService.tooltip()?.details).toEqual([
+        { value: 'Performance improvements, bug fixes and security updates' },
+      ]);
     });
 
     it('should show the security support window explanation', () => {
       hoverPhase(component, 'security');
 
       expect(tooltipService.tooltip()?.title).toBe('Security support window');
-      expect(tooltipService.tooltip()?.details).toEqual([{ value: 'Bug fixes and security updates' }]);
+      expect(tooltipService.tooltip()?.details).toEqual([{ value: 'Only CVE patches' }]);
     });
 
     it('should show the extended support window explanation', () => {
       hoverPhase(component, 'extended');
 
       expect(tooltipService.tooltip()?.title).toBe('Extended support window');
+      expect(tooltipService.tooltip()?.details).toEqual([{ value: 'Bug fixes and security updates' }]);
     });
 
     it('should show the historical support window explanation', () => {

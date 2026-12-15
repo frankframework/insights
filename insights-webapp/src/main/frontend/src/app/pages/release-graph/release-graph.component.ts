@@ -87,9 +87,12 @@ export class ReleaseGraphComponent implements OnInit, OnDestroy, AfterViewInit {
 
   private static readonly LIFECYCLE_PHASE_TOOLTIPS: Record<LifecyclePhaseType, { title: string; description: string }> =
     {
-      active: { title: 'Active support window', description: 'Features, bug fixes and security updates' },
+      active: {
+        title: 'Active support window',
+        description: 'Performance improvements, bug fixes and security updates',
+      },
       extended: { title: 'Extended support window', description: 'Bug fixes and security updates' },
-      security: { title: 'Security support window', description: 'Bug fixes and security updates' },
+      security: { title: 'Security support window', description: 'Only CVE patches' },
       historical: {
         title: 'Historical support window',
         description: 'Shows when the branch was supported in the past',
